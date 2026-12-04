@@ -19,6 +19,9 @@ on:
         description: "The version of Valkey being built"
         value: ${{ jobs.prepare.outputs.release_version }}
 
+permissions:
+  contents: read
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -56,7 +59,7 @@ jobs:
       - name: Upload source and ValkeyService.exe
         uses: actions/upload-artifact@v7
         with:
-          name: valkey-source
+          name: valkey-source-${{ inputs.release_version }}
           path: |
             valkey-${{ env.RELEASE_VERSION }}.tar.gz
             valkey_latest_body.txt
@@ -72,7 +75,7 @@ jobs:
       - name: Download source
         uses: actions/download-artifact@v8
         with:
-          name: valkey-source
+          name: valkey-source-${{ inputs.release_version }}
 
       - name: Set environment variables
         run: |
@@ -129,7 +132,8 @@ jobs:
           cd $workspace
           mkdir -p ${{ env.VALKEY_DIST }}-msys2
           find valkey-${{ env.RELEASE_VERSION }} -mindepth 1 -maxdepth 2 -type f -regex '.*\(\.exe\|\.conf\)' -exec cp -f "{}" "${{ env.VALKEY_DIST }}-msys2" \;
-          cp README.md README.ko_KR.md start.bat /usr/bin/msys-2.0.dll /usr/bin/msys-crypto-3.dll /usr/bin/msys-ssl-3.dll /usr/bin/msys-gcc_s-seh-1.dll /usr/bin/msys-stdc++-6.dll ${{ env.VALKEY_DIST }}-msys2
+          cp valkey-${{ env.RELEASE_VERSION }}/COPYING ${{ env.VALKEY_DIST }}-msys2/COPYING-valkey.txt
+          cp README.md README.ko_KR.md LICENSE NOTICE start.bat /usr/bin/msys-2.0.dll /usr/bin/msys-crypto-3.dll /usr/bin/msys-ssl-3.dll /usr/bin/msys-gcc_s-seh-1.dll /usr/bin/msys-stdc++-6.dll ${{ env.VALKEY_DIST }}-msys2
           sed -i 's/pidfile \/var\/run/pidfile ./' ${{ env.VALKEY_DIST }}-msys2/valkey.conf
           zip -q -r ${{ env.VALKEY_DIST }}-msys2.zip ${{ env.VALKEY_DIST }}-msys2
 
@@ -206,7 +210,7 @@ jobs:
       - name: Upload MSYS2 builds
         uses: actions/upload-artifact@v7
         with:
-          name: valkey-msys2-builds
+          name: valkey-msys2-builds-${{ inputs.release_version }}
           path: |
             ${{ env.VALKEY_DIST }}-msys2.zip
             ${{ env.VALKEY_DIST }}-msys2-with-Service.zip
@@ -222,7 +226,7 @@ jobs:
       - name: Download source
         uses: actions/download-artifact@v8
         with:
-          name: valkey-source
+          name: valkey-source-${{ inputs.release_version }}
 
       - name: Set environment variables
         run: |
@@ -265,7 +269,8 @@ jobs:
           cd $workspace ;
           mkdir -p ${{ env.VALKEY_DIST }}-cygwin ;
           find valkey-${{ env.RELEASE_VERSION }} -mindepth 1 -maxdepth 2 -type f -regex '.*\(\.exe\|\.conf\)' -exec cp -f "{}" "${{ env.VALKEY_DIST }}-cygwin" \; ;
-          cp README.md README.ko_KR.md start.bat /bin/cygcrypto-3.dll /bin/cygwin1.dll /bin/cygssl-3.dll /bin/cygz.dll /bin/cyggcc_s-seh-1.dll /bin/cygstdc++-6.dll /bin/cygiconv-2.dll /bin/cygintl-8.dll ${{ env.VALKEY_DIST }}-cygwin ;
+          cp valkey-${{ env.RELEASE_VERSION }}/COPYING ${{ env.VALKEY_DIST }}-cygwin/COPYING-valkey.txt ;
+          cp README.md README.ko_KR.md LICENSE NOTICE start.bat /bin/cygcrypto-3.dll /bin/cygwin1.dll /bin/cygssl-3.dll /bin/cygz.dll /bin/cyggcc_s-seh-1.dll /bin/cygstdc++-6.dll /bin/cygiconv-2.dll /bin/cygintl-8.dll ${{ env.VALKEY_DIST }}-cygwin ;
           sed -i 's/pidfile \/var\/run/pidfile ./' ${{ env.VALKEY_DIST }}-cygwin/valkey.conf ;
           zip -q -r ${{ env.VALKEY_DIST }}-cygwin.zip ${{ env.VALKEY_DIST }}-cygwin ;
           cp -r ${{ env.VALKEY_DIST }}-cygwin ${{ env.VALKEY_DIST }}-cygwin-with-Service ;
@@ -340,7 +345,7 @@ jobs:
       - name: Upload Cygwin builds
         uses: actions/upload-artifact@v7
         with:
-          name: valkey-cygwin-builds
+          name: valkey-cygwin-builds-${{ inputs.release_version }}
           path: |
             ${{ env.VALKEY_DIST }}-cygwin.zip
             ${{ env.VALKEY_DIST }}-cygwin-with-Service.zip
@@ -349,6 +354,8 @@ jobs:
   release:
     needs: [prepare, build-msys2, build-cygwin]
     runs-on: windows-latest
+    permissions:
+      contents: write  # create the release and upload assets
 
     steps:
       - uses: actions/checkout@v6
@@ -358,8 +365,23 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "RELEASE_VERSION=${{ needs.prepare.outputs.release_version }}"
           Add-Content -Path $env:GITHUB_ENV -Value "VALKEY_DIST=${{ needs.prepare.outputs.valkey_dist }}"
 
-      - name: Download all artifacts
+      - name: Download valkey-source
         uses: actions/download-artifact@v8
+        with:
+          name: valkey-source-${{ inputs.release_version }}
+          path: valkey-source
+
+      - name: Download valkey-msys2-builds
+        uses: actions/download-artifact@v8
+        with:
+          name: valkey-msys2-builds-${{ inputs.release_version }}
+          path: valkey-msys2-builds
+
+      - name: Download valkey-cygwin-builds
+        uses: actions/download-artifact@v8
+        with:
+          name: valkey-cygwin-builds-${{ inputs.release_version }}
+          path: valkey-cygwin-builds
 
       - name: Prepare release
         run: |

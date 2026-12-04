@@ -140,6 +140,12 @@ Or use `ValkeyService.exe` which handles path conversion automatically.
 
 English | [한국어](README.ko_KR.md)
 
+## License and Attribution
+
+This repository is licensed under the [Apache License 2.0](LICENSE).
+
+It is a fork of [redis-windows/redis-windows](https://github.com/redis-windows/redis-windows), which is also licensed under the Apache License 2.0. The service wrapper, build workflows, and scripts come from that project and were modified here to build and package Valkey instead of Redis. See [NOTICE](NOTICE).
+
 ## Disclaimer
 
 This project is not affiliated with, endorsed by, or sponsored by LF Projects, LLC. The license provided here applies only to this repository, not to the official Valkey project.

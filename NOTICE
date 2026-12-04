@@ -1,0 +1,11 @@
+Valkey for Windows
+
+This project is a modified fork of redis-windows
+(https://github.com/redis-windows/redis-windows), which is licensed under
+the Apache License, Version 2.0 (see LICENSE). It was forked at commit
+fc2b662 (2026-03-05) and changed to build and package Valkey instead of
+Redis. The Git history of this repository records the changes.
+
+The release packages also contain Valkey binaries (BSD 3-Clause License,
+see COPYING-valkey.txt) and Cygwin/MSYS2 runtime DLLs, which are
+distributed under their own licenses.

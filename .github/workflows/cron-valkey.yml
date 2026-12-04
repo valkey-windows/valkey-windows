@@ -5,59 +5,80 @@ on:
     - cron: '0 1 * * *'  # Runs daily at 1:00 UTC
   workflow_dispatch:  # Also allow manual trigger
 
+permissions:
+  contents: read
+
+concurrency:
+  group: cron-valkey
+  cancel-in-progress: false
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # Oldest upstream release line (major.minor) that is still built.
+  MIN_VERSION: '9.0'
 
 jobs:
   check-new-version:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     outputs:
-      new_version_found: ${{ steps.check.outputs.new_version_found }}
-      valkey_version: ${{ steps.check.outputs.valkey_version }}
+      has_new: ${{ steps.check.outputs.has_new }}
+      matrix: ${{ steps.check.outputs.matrix }}
 
     steps:
-      - uses: actions/checkout@v6
-
-      - name: Check for new Valkey version
+      - name: Find upstream versions that are not released here yet
         id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Ensure the version file exists
-          If (-not (Test-Path -Path .github\valkey_latest_version.txt)) {
-            New-Item -Path .github -ItemType Directory -Force | Out-Null
-            Add-Content -Path .github\valkey_latest_version.txt -Value "" -NoNewline
-          }
+          $ErrorActionPreference = 'Stop'
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $api = 'https://api.github.com/repos'
 
-          # Fetch the latest Valkey release version
-          $res = ConvertFrom-Json(Invoke-WebRequest -Headers @{'Authorization' = 'token ${{ secrets.GITHUB_TOKEN }}'} -Uri "https://api.github.com/repos/valkey-io/valkey/releases/latest").Content
-          $currentVersion = Get-Content .github\valkey_latest_version.txt
+          # Stable upstream releases only (no drafts, pre-releases or -rc tags)
+          $upstream = Invoke-RestMethod -Headers $headers -Uri "$api/valkey-io/valkey/releases?per_page=100"
+          $stable = @($upstream |
+            Where-Object { -not $_.draft -and -not $_.prerelease -and $_.tag_name -match '^\d+\.\d+\.\d+$' } |
+            ForEach-Object { [version]$_.tag_name })
+          If ($stable.Count -eq 0) { throw "No stable upstream releases found" }
 
-          # Exit if the version is unchanged
-          If ($res.tag_name -eq $currentVersion) {
-            Write-Output "No new version found. Current: $currentVersion"
-            echo "new_version_found=false" >> $env:GITHUB_OUTPUT
-            exit 0
-          }
+          # The highest version overall is the only one marked as Latest
+          $latest = ($stable | Sort-Object -Descending)[0]
 
-          # Set outputs when a new version is found
-          echo "new_version_found=true" >> $env:GITHUB_OUTPUT
-          echo "valkey_version=$($res.tag_name)" >> $env:GITHUB_OUTPUT
-          Write-Output "New version found: $($res.tag_name) (current: $currentVersion)"
+          # Newest patch of every maintained release line
+          $lineHeads = @($stable |
+            Where-Object { $_ -ge [version]$env:MIN_VERSION } |
+            Group-Object { "$($_.Major).$($_.Minor)" } |
+            ForEach-Object { ($_.Group | Sort-Object -Descending)[0] })
 
-          # Update the version file
-          $res.tag_name | Out-File -FilePath .github\valkey_latest_version.txt -NoNewline -Encoding ascii
+          # Versions already released in this repository
+          $own = Invoke-RestMethod -Headers $headers -Uri "$api/$env:GITHUB_REPOSITORY/releases?per_page=100"
+          $released = @($own | Where-Object { -not $_.draft } | ForEach-Object { $_.tag_name })
 
-          # Commit the updated version file
-          git config user.name github-actions
-          git config user.email github-actions@github.com
-          git add .github\valkey_latest_version.txt
-          git commit -m "update valkey latest version to $($res.tag_name)"
-          git push
+          $missing = @($lineHeads |
+            Where-Object { $released -notcontains $_.ToString() } |
+            Sort-Object |
+            ForEach-Object { @{ version = $_.ToString(); make_latest = ($_ -eq $latest) } })
+
+          Write-Output "Upstream latest : $latest"
+          Write-Output "Line heads      : $(($lineHeads | Sort-Object) -join ', ')"
+          Write-Output "Already released: $($released -join ', ')"
+          Write-Output "To build        : $(($missing | ForEach-Object { $_.version }) -join ', ')"
+
+          $matrix = ConvertTo-Json -InputObject @{ include = $missing } -Compress -Depth 3
+          "has_new=$(($missing.Count -gt 0).ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "matrix=$matrix" >> $env:GITHUB_OUTPUT
 
   build-valkey:
     needs: check-new-version
-    if: ${{ needs.check-new-version.outputs.new_version_found == 'true' }}
+    if: ${{ needs.check-new-version.outputs.has_new == 'true' }}
+    permissions:
+      contents: write  # create the release
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check-new-version.outputs.matrix) }}
     uses: ./.github/workflows/build-valkey.yml
     with:
-      release_version: ${{ needs.check-new-version.outputs.valkey_version }}
-      make_latest: true
+      release_version: ${{ matrix.version }}
+      make_latest: ${{ matrix.make_latest }}
     secrets: inherit
