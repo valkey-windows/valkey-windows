@@ -126,7 +126,7 @@ jobs:
           cd ..
 
           # Build Valkey (ensure asprintf is declared on MinGW/Cygwin)
-          make BUILD_TLS=yes CFLAGS="-Wno-char-subscripts -O0 -D_GNU_SOURCE -D__USE_MINGW_ANSI_STDIO" LDFLAGS="" -j$(nproc)
+          make BUILD_TLS=yes CFLAGS="-Wno-char-subscripts -O0 -D_GNU_SOURCE -D__USE_MINGW_ANSI_STDIO -DFD_SETSIZE=4096" LDFLAGS="" -j$(nproc)
 
           # Create basic package (without service)
           cd $workspace
@@ -265,7 +265,7 @@ jobs:
           sed -i 's/all: \(.*\) module_tests$/all: \1/' Makefile ;
           [ ! -f modules/lua/engine_lua.c ] || sed -i 's/^int ValkeyModule_OnLoad_lua(/__attribute__((dllexport)) int ValkeyModule_OnLoad_lua(/' modules/lua/engine_lua.c ;
           cd .. ;
-          make BUILD_TLS=yes CFLAGS="-Wno-char-subscripts -O0 -D_GNU_SOURCE -D__USE_MINGW_ANSI_STDIO" -j$(nproc) ;
+          make BUILD_TLS=yes CFLAGS="-Wno-char-subscripts -O0 -D_GNU_SOURCE -D__USE_MINGW_ANSI_STDIO -DFD_SETSIZE=4096" -j$(nproc) ;
           cd $workspace ;
           mkdir -p ${{ env.VALKEY_DIST }}-cygwin ;
           find valkey-${{ env.RELEASE_VERSION }} -mindepth 1 -maxdepth 2 -type f -regex '.*\(\.exe\|\.conf\)' -exec cp -f "{}" "${{ env.VALKEY_DIST }}-cygwin" \; ;
