@@ -17,8 +17,13 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: read
+
 jobs:
   build-valkey:
+    permissions:
+      contents: write  # create the release
     uses: ./.github/workflows/build-valkey.yml
     with:
       release_version: ${{ inputs.tag_name }}
