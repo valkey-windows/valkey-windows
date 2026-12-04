@@ -140,6 +140,12 @@ valkey-server.exe /cygdrive/c/config/valkey.conf
 
 [English](README.md) | 한국어
 
+## 라이선스 및 출처
+
+이 저장소는 [Apache License 2.0](LICENSE)을 따릅니다.
+
+[redis-windows/redis-windows](https://github.com/redis-windows/redis-windows)를 포크한 프로젝트이며, 원본도 Apache License 2.0입니다. 서비스 래퍼, 빌드 워크플로, 스크립트는 원본에서 가져와 Redis 대신 Valkey를 빌드하고 패키징하도록 고쳤습니다.
+
 ## 면책 조항
 
 이 프로젝트는 LF Projects, LLC.와 무관합니다. 제공되는 라이선스는 이 저장소의 콘텐츠에만 적용되며 공식 Valkey 프로젝트에는 적용되지 않습니다.
